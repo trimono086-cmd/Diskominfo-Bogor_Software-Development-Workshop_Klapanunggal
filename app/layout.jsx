@@ -4,8 +4,8 @@ import { Inter } from "next/font/google";
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata = {
-  title: "Layanan Publik",
-  description: "Sistem Layanan Publik Mobile Responsive",
+  title: "Layanan Publik Kecamatan Klapanunggal",
+  description: "Sistem Layanan Publik Kecamatan Klapanunggal Mandiri",
 };
 
 export const viewport = {

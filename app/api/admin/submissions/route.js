@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { Submission, initializeDatabase } from "@/lib/sequelize";
+import { Op } from "sequelize";
 
 // Initialize database on first request
 let dbInitialized = false;
@@ -17,8 +18,14 @@ export async function GET(request) {
     // In a real application, you would verify admin authentication here
     // For workshop purposes, we'll skip authentication
 
-    // Parse cache-busting query parameters
+    // Parse query parameters (search and sorting)
     const url = new URL(request.url);
+    const q = url.searchParams.get("q")?.trim() || "";
+    const sort = (url.searchParams.get("sort") || "createdAt").toString();
+    const dirParam = (url.searchParams.get("dir") || "desc").toLowerCase();
+    const dir = dirParam === "asc" ? "ASC" : "DESC";
+
+    // Legacy cache-busting params (kept for compatibility)
     const queryTimestamp = url.searchParams.get("t");
     const queryRandom = url.searchParams.get("r");
     const queryForce = url.searchParams.get("force");
@@ -36,26 +43,43 @@ export async function GET(request) {
       `[${new Date().toISOString()}] Query params: t=${queryTimestamp}, r=${queryRandom}, force=${queryForce}, cb=${queryCacheBuster}`
     );
 
-    // Force fresh query dengan random order strategy
-    const randomOrder = Math.random() > 0.5 ? "ASC" : "DESC";
-    console.log(
-      `[${new Date().toISOString()}] Using random order: ${randomOrder}`
-    );
+    // Inspect actual table columns to maintain compatibility with existing schemas
+    const qi = Submission.sequelize.getQueryInterface();
+    const columns = await qi.describeTable("submissions");
+    const hasEmailColumn = !!columns.email;
+    const hasCreatedAtSnake = !!columns.created_at;
+    const hasCreatedAtCamel = !!columns.createdAt;
+    const createdAtColumn = hasCreatedAtSnake ? "created_at" : (hasCreatedAtCamel ? "createdAt" : "created_at");
+
+    // Build WHERE clause for search
+    const where = {};
+    const dialect = Submission.sequelize.getDialect();
+    const likeOp = dialect === "postgres" ? Op.iLike : Op.like;
+    if (q) {
+      const likeValue = `%${q}%`;
+      const orConds = [
+        { nama: { [likeOp]: likeValue } },
+        { tracking_code: { [likeOp]: likeValue } },
+      ];
+      if (hasEmailColumn) {
+        orConds.push({ email: { [likeOp]: likeValue } });
+      }
+      where[Op.or] = orConds;
+    }
+
+    // Map sort fields
+    let orderField = createdAtColumn;
+    if (sort === "status") {
+      orderField = "status";
+    } else if (sort === "createdAt") {
+      orderField = createdAtColumn;
+    }
 
     const submissions = await Submission.findAll({
-      order: [["created_at", randomOrder]], // Random order untuk force fresh query
-      attributes: [
-        "id",
-        "tracking_code",
-        "nama",
-        "jenis_layanan",
-        "status",
-        "created_at",
-        "updated_at",
-      ],
-      // Force fresh data
-      raw: false,
-      // Add random parameter to force fresh query
+      where,
+      order: [[orderField, dir]],
+      // Return plain objects to ensure JSON serialization works
+      raw: true,
       logging: console.log,
     });
 
@@ -107,7 +131,7 @@ export async function GET(request) {
 
     return response;
   } catch (error) {
-    console.error("Error fetching submissions:", error);
+    console.error("Error fetching submissions:", error?.message || error, error?.stack || "");
 
     const errorResponse = NextResponse.json(
       { message: "Terjadi kesalahan internal server" },

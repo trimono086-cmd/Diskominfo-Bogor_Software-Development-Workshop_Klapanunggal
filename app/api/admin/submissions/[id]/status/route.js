@@ -40,8 +40,26 @@ export async function PATCH(request, { params }) {
     await initDB();
 
     const { id } = params;
-    const body = await request.json();
-    const { status } = body;
+
+    // Validate ID format (UUID v4-like) early
+    if (!id || !/^[0-9a-fA-F-]{36}$/.test(id)) {
+      return NextResponse.json(
+        { message: "ID tidak valid" },
+        { status: 400 }
+      );
+    }
+
+    let body;
+    try {
+      body = await request.json();
+    } catch (e) {
+      return NextResponse.json(
+        { message: "Body request tidak valid (JSON)" },
+        { status: 400 }
+      );
+    }
+
+    const { status } = body || {};
 
     console.log("Updating submission:", id, "to status:", status);
 
@@ -65,37 +83,68 @@ export async function PATCH(request, { params }) {
       );
     }
 
-    // Check if status is actually changing
-    if (submission.status === status) {
+    // Enforce forward-only status transitions
+    const oldStatus = submission.status;
+    const forwardMap = {
+      PENGAJUAN_BARU: ["DIPROSES"],
+      DIPROSES: ["SELESAI"],
+      SELESAI: [],
+      DITOLAK: [],
+    };
+
+    if (oldStatus === status) {
       return NextResponse.json(
         { message: "Status sudah sama" },
         { status: 400 }
       );
     }
 
+    const allowedNext = forwardMap[oldStatus] || [];
+    if (!allowedNext.includes(status)) {
+      return NextResponse.json(
+        {
+          message: "Perubahan status tidak diperbolehkan (hanya maju)",
+          current_status: oldStatus,
+          requested_status: status,
+          allowed_next: allowedNext,
+        },
+        { status: 400 }
+      );
+    }
+
     // Update status
-    const oldStatus = submission.status;
     await submission.update({ status });
 
     console.log("Status updated successfully:", oldStatus, "->", status);
 
-    // Send notifications
+    // Send notifications (do not fail the request if notifications fail)
     const notificationPromises = [];
 
-    // Send WhatsApp notification
-    const waResult = await sendStatusUpdateNotification(submission, status);
-    notificationPromises.push(
-      NotificationLog.create({
-        submission_id: submission.id,
-        channel: "WHATSAPP",
-        send_status: waResult.success ? "SUCCESS" : "FAILED",
-        payload: {
-          to: submission.no_wa,
-          status: status,
-          result: waResult,
-        },
-      })
-    );
+    try {
+      const waResult = await sendStatusUpdateNotification(submission, status);
+      notificationPromises.push(
+        NotificationLog.create({
+          submission_id: submission.id,
+          channel: "WHATSAPP",
+          send_status: waResult.success ? "SUCCESS" : "FAILED",
+          payload: {
+            to: submission.no_wa,
+            status: status,
+            result: waResult,
+          },
+        })
+      );
+    } catch (waErr) {
+      console.error("Error sending WhatsApp notification:", waErr);
+      notificationPromises.push(
+        NotificationLog.create({
+          submission_id: submission.id,
+          channel: "WHATSAPP",
+          send_status: "FAILED",
+          payload: { error: String(waErr), status },
+        })
+      );
+    }
 
     // Send email notification if email exists
     console.log(
@@ -105,22 +154,34 @@ export async function PATCH(request, { params }) {
     console.log("📧 Submission email:", submission.email);
 
     if (submission.email) {
-      console.log("📧 Sending email notification to:", submission.email);
-      const emailResult = await sendStatusUpdateEmail(submission, status);
-      console.log("📧 Email result:", emailResult);
+      try {
+        console.log("📧 Sending email notification to:", submission.email);
+        const emailResult = await sendStatusUpdateEmail(submission, status);
+        console.log("📧 Email result:", emailResult);
 
-      notificationPromises.push(
-        NotificationLog.create({
-          submission_id: submission.id,
-          channel: "EMAIL",
-          send_status: emailResult.success ? "SUCCESS" : "FAILED",
-          payload: {
-            to: submission.email,
-            status: status,
-            result: emailResult,
-          },
-        })
-      );
+        notificationPromises.push(
+          NotificationLog.create({
+            submission_id: submission.id,
+            channel: "EMAIL",
+            send_status: emailResult.success ? "SUCCESS" : "FAILED",
+            payload: {
+              to: submission.email,
+              status: status,
+              result: emailResult,
+            },
+          })
+        );
+      } catch (emailErr) {
+        console.error("Error sending email notification:", emailErr);
+        notificationPromises.push(
+          NotificationLog.create({
+            submission_id: submission.id,
+            channel: "EMAIL",
+            send_status: "FAILED",
+            payload: { error: String(emailErr), status },
+          })
+        );
+      }
     } else {
       console.log("📧 No email address found for submission:", submission.id);
     }
@@ -137,7 +198,7 @@ export async function PATCH(request, { params }) {
       submission_id: submission.id,
     });
   } catch (error) {
-    console.error("Error updating submission status:", error);
+    console.error("Error updating submission status:", error?.message || error, error?.stack || "");
 
     return NextResponse.json(
       {

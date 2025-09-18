@@ -139,9 +139,38 @@ export async function POST(request) {
     // Validate required fields
     const { nama, nik, email, no_wa, jenis_layanan, consent } = body;
 
-    if (!nama || !nik || !email || !no_wa || !jenis_layanan || !consent) {
+    const errors = {};
+    if (!nama || !String(nama).trim()) {
+      errors.nama = "Nama wajib diisi";
+    }
+    if (!email || !String(email).trim()) {
+      errors.email = "Email wajib diisi";
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email).trim())) {
+      errors.email = "Format email tidak valid";
+    }
+    if (!no_wa || !String(no_wa).trim()) {
+      errors.no_wa = "Nomor WhatsApp wajib diisi";
+    } else {
+      const digitsOnly = String(no_wa).trim().replace(/\D/g, "");
+      if (!/^\d+$/.test(digitsOnly)) {
+        errors.no_wa = "Nomor WhatsApp harus berupa angka";
+      }
+    }
+    if (!jenis_layanan || !String(jenis_layanan).trim()) {
+      errors.jenis_layanan = "Jenis layanan wajib dipilih";
+    }
+    if (!nik || !String(nik).trim()) {
+      errors.nik = "Nomor KTP harus 16 digit";
+    } else if (!/^\d{16}$/.test(String(nik).trim())) {
+      errors.nik = "Nomor KTP harus 16 digit";
+    }
+    if (!consent) {
+      errors.consent = "Persetujuan notifikasi wajib";
+    }
+
+    if (Object.keys(errors).length > 0) {
       return NextResponse.json(
-        { message: "Semua field harus diisi" },
+        { message: "Validasi gagal", errors },
         { status: 400 }
       );
     }
@@ -151,7 +180,7 @@ export async function POST(request) {
     const random = Math.random().toString(36).substring(2, 8).toUpperCase();
     const tracking_code = `WS-${timestamp}-${random}`;
 
-    // Normalize phone number to +62 format
+    // Normalize phone number to +62 format (server-side)
     const normalizedPhone = normalizePhoneNumber(no_wa);
 
     // Create submission

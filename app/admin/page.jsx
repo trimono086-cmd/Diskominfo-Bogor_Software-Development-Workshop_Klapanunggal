@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Table, Select, message, Card, Row, Col } from "antd";
+import { Table, Select, message, Card, Row, Col, Input } from "antd";
 import {
   PieChart,
   Pie,
@@ -22,6 +22,9 @@ export default function AdminDashboard() {
   const [chartData, setChartData] = useState([]);
   const [updatingStatus, setUpdatingStatus] = useState({}); // Track which submission is being updated
   const [refreshing, setRefreshing] = useState(false); // Track refresh loading state
+  const [searchQuery, setSearchQuery] = useState("");
+  const [sortField, setSortField] = useState("createdAt"); // createdAt | status
+  const [sortDir, setSortDir] = useState("desc"); // asc | desc
 
   const COLORS = ["#ffc107", "#1890ff", "#52c41a", "#ff4d4f"];
 
@@ -55,8 +58,9 @@ export default function AdminDashboard() {
       const forceRefresh = Date.now();
       const cacheBuster = Math.random().toString(36).substring(7);
 
+      const q = encodeURIComponent(searchQuery || "");
       const response = await fetch(
-        `/api/admin/submissions?t=${timestamp}&r=${random}&force=${forceRefresh}&cb=${cacheBuster}&_=${Date.now()}`,
+        `/api/admin/submissions?q=${q}&sort=${sortField}&dir=${sortDir}&t=${timestamp}&r=${random}&force=${forceRefresh}&cb=${cacheBuster}&_=${Date.now()}`,
         {
           headers: {
             "Cache-Control": "no-cache, no-store, must-revalidate, max-age=0",
@@ -380,6 +384,36 @@ export default function AdminDashboard() {
               </p>
             </div>
             <div className="flex items-center space-x-2 sm:space-x-4">
+              {/* Search */}
+              <div className="w-full max-w-xs">
+                <Input.Search
+                  allowClear
+                  placeholder="Cari nama atau email..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onSearch={() => fetchSubmissions(true)}
+                  disabled={loading}
+                />
+              </div>
+
+              {/* Sort */}
+              <Select
+                value={`${sortField}:${sortDir}`}
+                onChange={(val) => {
+                  const [field, dir] = val.split(":");
+                  setSortField(field);
+                  setSortDir(dir);
+                  // fetch after changing sort
+                  setTimeout(() => fetchSubmissions(true), 0);
+                }}
+                style={{ width: 200 }}
+                disabled={loading}
+              >
+                <Option value="createdAt:desc">Terbaru</Option>
+                <Option value="createdAt:asc">Terlama</Option>
+                <Option value="status:asc">Status A-Z</Option>
+                <Option value="status:desc">Status Z-A</Option>
+              </Select>
               <button
                 onClick={handleRefresh}
                 disabled={refreshing || loading}

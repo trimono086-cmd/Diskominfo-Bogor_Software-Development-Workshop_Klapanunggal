@@ -213,6 +213,49 @@ async function initDatabase() {
       }
     );
 
+    // Define Admin model
+    const Admin = sequelize.define(
+      "Admin",
+      {
+        id: {
+          type: DataTypes.UUID,
+          defaultValue: DataTypes.UUIDV4,
+          primaryKey: true,
+        },
+        username: {
+          type: DataTypes.STRING,
+          allowNull: false,
+          unique: true,
+        },
+        email: {
+          type: DataTypes.STRING,
+          allowNull: false,
+          unique: true,
+          validate: { isEmail: true },
+        },
+        password: {
+          type: DataTypes.STRING,
+          allowNull: false,
+        },
+        role: {
+          type: DataTypes.ENUM("SUPER_ADMIN", "ADMIN"),
+          defaultValue: "ADMIN",
+          allowNull: false,
+        },
+        is_active: {
+          type: DataTypes.BOOLEAN,
+          defaultValue: true,
+          allowNull: false,
+        },
+      },
+      {
+        tableName: "admins",
+        timestamps: true,
+        createdAt: "created_at",
+        updatedAt: "updated_at",
+      }
+    );
+
     // Define relationships
     Submission.hasMany(NotificationLog, { foreignKey: "submission_id" });
     NotificationLog.belongsTo(Submission, { foreignKey: "submission_id" });

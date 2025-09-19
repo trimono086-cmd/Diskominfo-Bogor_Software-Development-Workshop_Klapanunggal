@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { Submission, initializeDatabase } from "@/lib/sequelize";
 import { Op } from "sequelize";
 
+// Force dynamic rendering for this route
+export const dynamic = 'force-dynamic';
+
 // Initialize database on first request
 let dbInitialized = false;
 const initDB = async () => {

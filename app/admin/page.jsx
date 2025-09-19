@@ -11,6 +11,7 @@ import {
   Legend,
   Tooltip,
 } from "recharts";
+import BulkStatusUpdate from "./components/BulkStatusUpdate";
 
 const { Option } = Select;
 
@@ -414,6 +415,13 @@ export default function AdminDashboard() {
                 <Option value="status:asc">Status A-Z</Option>
                 <Option value="status:desc">Status Z-A</Option>
               </Select>
+
+              {/* Bulk Update Button */}
+              <BulkStatusUpdate
+                submissions={submissions}
+                onSuccess={() => fetchSubmissions(true)}
+                disabled={loading || Object.values(updatingStatus).some(Boolean)}
+              />
               <button
                 onClick={handleRefresh}
                 disabled={refreshing || loading}

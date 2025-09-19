@@ -7,6 +7,9 @@ import {
 import { sendStatusUpdateNotification } from "@/lib/notify/sicuba";
 import { sendStatusUpdateEmail } from "@/lib/notify/email";
 
+// Force dynamic rendering for this route
+export const dynamic = 'force-dynamic';
+
 // Initialize database on first request
 let dbInitialized = false;
 const initDB = async () => {
